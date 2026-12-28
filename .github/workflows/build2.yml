@@ -51,7 +51,8 @@ jobs:
           cat > .config << 'EOF'
           CONFIG_TARGET_armsr=y
           CONFIG_TARGET_armsr_armv8=y
-          CONFIG_TARGET_ARCH_PACKAGES="aarch64_generic"
+          CONFIG_TARGET_ARCH_PACKAGES="aarch64_cortex-a53"
+          CONFIG_CPU_TYPE="cortex-a53"
 
           # 启用 APK 包管理（输出 .apk）
           CONFIG_USE_APK=y
