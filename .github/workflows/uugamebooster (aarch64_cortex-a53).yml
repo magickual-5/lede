@@ -48,6 +48,59 @@ jobs:
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
+      - name: Use official openwrt-aarch64 UU plugin (not H3C OEM build)
+        run: |
+          cd openwrt
+          # coolsnowwolf/packages 的 aarch64 分支默认拉 h3c-nx30pro 原厂定制插件，
+          # 该版本面向合作款路由器「全设备加速」，会嗅探并提示加速 PC 等所有局域网设备。
+          # 官方通用 OpenWrt 版只识别/加速 PS5、Switch、Xbox 等游戏主机。
+          python3 - << 'PY'
+          p = 'feeds/packages/net/uugamebooster/Makefile'
+          s = open(p).read()
+
+          old_src = '''ifeq ($(ARCH),aarch64)
+            PKG_VERSION:=14.14.4
+            PKG_RELEASE:=1
+            PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)-h3c-nx30pro.tar.gz
+            PKG_SOURCE_URL:=https://uurouter.gdl.netease.com/uuplugin/h3c-nx30pro/v$(PKG_VERSION)/uu.tar.gz?
+            PKG_HASH:=3b6093a98e5efb3524a08ab8310dff74f13e220f6ee470afdf3cdd0180a91883
+          else
+          '''
+          new_src = '''ifeq ($(ARCH),aarch64)
+            PKG_VERSION:=14.14.4
+            PKG_RELEASE:=1
+            PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)-$(ARCH).tar.gz
+            PKG_SOURCE_URL:=https://uurouter.gdl.netease.com/uuplugin/openwrt-$(ARCH)/v$(PKG_VERSION)/uu.tar.gz?
+            PKG_HASH:=7e25af6a168ea73bb0e39b3634ba9c2825a9bd7f12e5708aa942961935d3d244
+          else
+          '''
+          assert old_src in s, 'aarch64 source block not found'
+          s = s.replace(old_src, new_src, 1)
+
+          # 官方 openwrt-aarch64 包自带 xtables-nft-multi，不再需要从 14.6.24 旧包拼凑
+          lines = s.splitlines(keepends=True)
+          out, skip = [], False
+          for idx, line in enumerate(lines):
+              if (line.startswith('ifeq ($(ARCH),aarch64)')
+                      and idx + 1 < len(lines)
+                      and lines[idx + 1].startswith('  # The H3C archive')):
+                  skip = True
+                  continue
+              if skip:
+                  if line == 'endif\n':
+                      skip = False
+                  continue
+              if line.strip() == '$(INSTALL_DATA) $(CURDIR)/files/h3c.sh $(1)/usr/share/uugamebooster/':
+                  continue
+              out.append(line)
+          s = ''.join(out)
+          s = s.replace('ifeq ($(ARCH),aarch64)\nendif\n', '', 1)
+          assert 'h3c' not in s.lower(), 'h3c references still remain'
+          open(p, 'w').write(s)
+          print('Patched uugamebooster Makefile to official openwrt-aarch64 v14.14.4')
+          PY
+          grep -n -E 'PKG_SOURCE_URL|PKG_HASH|h3c|xtables' feeds/packages/net/uugamebooster/Makefile
+
       - name: Load custom config
         run: |
           cd openwrt
