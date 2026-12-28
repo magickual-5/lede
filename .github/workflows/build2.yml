@@ -53,6 +53,9 @@ jobs:
           CONFIG_TARGET_armsr_armv8=y
           CONFIG_TARGET_ARCH_PACKAGES="aarch64_generic"
 
+          # 启用 APK 包管理（输出 .apk）
+          CONFIG_USE_APK=y
+
           CONFIG_PACKAGE_uugamebooster=y
           CONFIG_PACKAGE_luci-app-uugamebooster=y
           CONFIG_PACKAGE_luci-i18n-uugamebooster-zh-cn=y
@@ -72,11 +75,11 @@ jobs:
           make package/uugamebooster/compile V=s -j$(nproc) || make package/uugamebooster/compile V=s -j1
           make package/luci-app-uugamebooster/compile V=s -j$(nproc) || make package/luci-app-uugamebooster/compile V=s -j1
 
-      - name: Upload IPK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: uugamebooster-ipks
+          name: uugamebooster-apks
           path: |
-            openwrt/bin/packages/*/base/uugamebooster*.ipk
-            openwrt/bin/packages/*/luci/luci-app-uugamebooster*.ipk
-            openwrt/bin/packages/*/luci/luci-i18n-uugamebooster*.ipk
+            openwrt/bin/packages/*/base/uugamebooster*.apk
+            openwrt/bin/packages/*/luci/luci-app-uugamebooster*.apk
+            openwrt/bin/packages/*/luci/luci-i18n-uugamebooster*.apk
