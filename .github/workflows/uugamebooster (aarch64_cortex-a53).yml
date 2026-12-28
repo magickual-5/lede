@@ -78,12 +78,20 @@ jobs:
           make tools/install -j$(nproc) || make tools/install V=s -j1
           make toolchain/install -j$(nproc) || make toolchain/install V=s -j1
 
+      - name: Compile kernel (required by kmod-tun / kernel virtual package)
+        run: |
+          cd openwrt
+          # uugamebooster 的 Build-Depends 含 +kmod-tun，会连带构建 package/kernel/linux，
+          # 而该包需要 linux-6.18.71/.config、.vermagic 和 modules.builtin 才能生成合法版本号
+          make target/linux/compile -j$(nproc) || make target/linux/compile V=s -j1
+          make package/kernel/linux/compile -j$(nproc) || make package/kernel/linux/compile V=s -j1
+
       - name: Compile packages only
         run: |
           cd openwrt
-          make package/uugamebooster/compile V=s -j$(nproc) || make package/uugamebooster/compile V=s -j1
-          make package/luci-app-uugamebooster/compile V=s -j$(nproc) || make package/luci-app-uugamebooster/compile V=s -j1
-          find bin -name '*uugamebooster*.apk' -print
+          make package/uugamebooster/compile -j$(nproc) || make package/uugamebooster/compile V=s -j1
+          make package/luci-app-uugamebooster/compile -j$(nproc) || make package/luci-app-uugamebooster/compile V=s -j1
+          find bin -name '*uugamebooster*.apk' -o -name 'kmod-tun*.apk' -print
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -92,4 +100,6 @@ jobs:
           if-no-files-found: error
           path: |
             openwrt/bin/packages/*/*/*uugamebooster*.apk
+            openwrt/bin/packages/*/*/kmod-tun*.apk
             openwrt/bin/targets/*/*/packages/*uugamebooster*.apk
+            openwrt/bin/targets/*/*/packages/kmod-tun*.apk
