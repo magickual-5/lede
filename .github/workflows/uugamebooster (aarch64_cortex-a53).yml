@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -19,7 +19,7 @@ jobs:
       - name: Free Disk Space
         uses: jlumbroso/free-disk-space@main
         with:
-          preinstalled-runtimes: true   # 原 tool-cache 已更名
+          preinstalled-runtimes: true   # 原 tool-cache 已废弃
           android: true
           dotnet: true
           haskell: true
@@ -42,8 +42,8 @@ jobs:
         run: |
           git clone --depth=1 https://github.com/coolsnowwolf/lede openwrt
           cd openwrt
-          # 强制 aarch64_cortex-a53 架构
-          sed -i 's/^CPU_TYPE:=.*/CPU_TYPE:=cortex-a53/' target/linux/armsr/armv8/target.mk
+          # 当前 armsr/armv8/target.mk 里没有 CPU_TYPE 行，直接追加即可
+          echo 'CPU_TYPE:=cortex-a53' >> target/linux/armsr/armv8/target.mk
           grep -n 'CPU_TYPE' target/linux/armsr/armv8/target.mk
           ./scripts/feeds update -a
           ./scripts/feeds install -a
@@ -56,10 +56,8 @@ jobs:
           CONFIG_TARGET_armsr_armv8=y
           CONFIG_TARGET_ARCH_PACKAGES="aarch64_cortex-a53"
           CONFIG_CPU_TYPE="cortex-a53"
-
-          # 使用传统 opkg（.ipk），更稳定
-          # CONFIG_USE_APK is not set
-
+          CONFIG_USE_APK=y
+          CONFIG_PER_FEED_REPO=y
           CONFIG_PACKAGE_uugamebooster=y
           CONFIG_PACKAGE_luci-app-uugamebooster=y
           CONFIG_PACKAGE_luci-i18n-uugamebooster-zh-cn=y
@@ -67,13 +65,12 @@ jobs:
           CONFIG_PACKAGE_firewall4=y
           EOF
           make defconfig
-          echo "===== 关键配置检查 ====="
-          grep -E 'CONFIG_TARGET_ARCH_PACKAGES|CONFIG_CPU_TYPE|CONFIG_USE_APK|CONFIG_PACKAGE_uugamebooster' .config || true
+          grep -E 'CONFIG_TARGET_ARCH_PACKAGES|CONFIG_CPU_TYPE|CONFIG_USE_APK|CONFIG_DEFAULT_TARGET_OPTIMIZATION|CONFIG_PACKAGE_uugamebooster' .config
 
       - name: Download
         run: |
           cd openwrt
-          make download -j$(nproc) V=s || make download -j1 V=s
+          make download -j$(nproc) || make download V=s -j1
 
       - name: Build tools and toolchain
         run: |
@@ -86,15 +83,13 @@ jobs:
           cd openwrt
           make package/uugamebooster/compile V=s -j$(nproc) || make package/uugamebooster/compile V=s -j1
           make package/luci-app-uugamebooster/compile V=s -j$(nproc) || make package/luci-app-uugamebooster/compile V=s -j1
-          echo "===== 编译产物 ====="
-          find bin/packages -name '*uugamebooster*' -o -name '*luci*uugamebooster*' 2>/dev/null || true
+          find bin -name '*uugamebooster*.apk' -print
 
-      - name: Upload packages
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: uugamebooster-packages-aarch64_cortex-a53
+          name: uugamebooster-apks
+          if-no-files-found: error
           path: |
-            openwrt/bin/packages/*/base/uugamebooster*.ipk
-            openwrt/bin/packages/*/luci/luci-app-uugamebooster*.ipk
-            openwrt/bin/packages/*/luci/luci-i18n-uugamebooster*.ipk
-          if-no-files-found: warn
+            openwrt/bin/packages/*/*/*uugamebooster*.apk
+            openwrt/bin/targets/*/*/packages/*uugamebooster*.apk
