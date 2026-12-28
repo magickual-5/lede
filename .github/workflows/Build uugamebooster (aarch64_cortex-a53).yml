@@ -1,9 +1,9 @@
-name: Build uugamebooster (aarch64)
+name: Build uugamebooster (aarch64_cortex-a53)
 
 on:
   workflow_dispatch:
   # schedule:
-  #   - cron: '0 18 * * *'   # 需要定时就取消注释
+  #   - cron: '0 18 * * *'
 
 permissions:
   contents: read
@@ -54,8 +54,8 @@ jobs:
           CONFIG_TARGET_ARCH_PACKAGES="aarch64_cortex-a53"
           CONFIG_CPU_TYPE="cortex-a53"
 
-          # 启用 APK 包管理（输出 .apk）
-          CONFIG_USE_APK=y
+          # 不启用 APK，用 IPK 编，后面再转
+          CONFIG_USE_APK=n
 
           CONFIG_PACKAGE_uugamebooster=y
           CONFIG_PACKAGE_luci-app-uugamebooster=y
@@ -75,6 +75,19 @@ jobs:
           cd openwrt
           make package/uugamebooster/compile V=s -j$(nproc) || make package/uugamebooster/compile V=s -j1
           make package/luci-app-uugamebooster/compile V=s -j$(nproc) || make package/luci-app-uugamebooster/compile V=s -j1
+
+      - name: Convert IPK to APK
+        run: |
+          cd openwrt
+          # 安装 apk 工具
+          wget -O /tmp/apk https://github.com/sbwml/apk-tools/releases/latest/download/apk
+          chmod +x /tmp/apk
+          export PATH="/tmp:$PATH"
+          # 克隆 ipk2apk
+          git clone --depth=1 https://github.com/sbwml/ipk2apk.git /tmp/ipk2apk
+          chmod +x /tmp/ipk2apk/ipk2apk
+          # 转换所有 ipk
+          find bin/packages -name '*.ipk' -exec /tmp/ipk2apk/ipk2apk {} \;
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
