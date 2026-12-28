@@ -41,7 +41,8 @@ else
 
   ifeq ($(TARGET_BUILD),1)
     PATCH_DIR ?= $(CURDIR)/patches$(if $(wildcard ./patches-$(KERNEL_PATCHVER)),-$(KERNEL_PATCHVER))
-    FILES_DIR ?= $(foreach dir,$(wildcard $(CURDIR)/files $(CURDIR)/files-$(KERNEL_PATCHVER)),"$(dir)")
+    PATCH_DIR_SUBTARGET ?= $(if $(SUBTARGET),$(CURDIR)/$(SUBTARGET)/patches$(if $(wildcard ./$(SUBTARGET)/patches-$(KERNEL_PATCHVER)),-$(KERNEL_PATCHVER)))
+    FILES_DIR ?= $(foreach dir,$(wildcard $(CURDIR)/files $(CURDIR)/files-$(KERNEL_PATCHVER) $(if $(SUBTARGET),$(CURDIR)/$(SUBTARGET)/files $(CURDIR)/$(SUBTARGET)/files-$(KERNEL_PATCHVER))),"$(dir)")
   endif
   KERNEL_BUILD_DIR ?= $(BUILD_DIR)/linux-$(BOARD)$(if $(SUBTARGET),_$(SUBTARGET))
   LINUX_DIR ?= $(KERNEL_BUILD_DIR)/linux-$(LINUX_VERSION)
@@ -150,9 +151,11 @@ define collect_module_symvers
 		grep -F $(PKG_BUILD_DIR) $(PKG_BUILD_DIR)/$$$$subdir/Module.symvers >> $(PKG_BUILD_DIR)/Module.symvers.tmp; \
 		[ "$(PKG_BUILD_DIR)" = "$$$$realdir" ] || \
 			grep -F $$$$realdir $(PKG_BUILD_DIR)/$$$$subdir/Module.symvers >> $(PKG_BUILD_DIR)/Module.symvers.tmp; \
-		[ -s "$(PKG_BUILD_DIR)/Module.symvers.tmp" ] || [ "$(KERNEL_PATCHVER)" = "6.18" ] && \
+		if [ ! -s "$(PKG_BUILD_DIR)/Module.symvers.tmp" ] && \
+		   { [ "$(KERNEL_PATCHVER)" = "6.18" ] || [ "$(KERNEL_PATCHVER)" = "7.3" ]; }; then \
 			sed 's/\.o$$$$//' $(PKG_BUILD_DIR)/$$$$subdir/modules.order | \
 			grep -Ff - $(PKG_BUILD_DIR)/$$$$subdir/Module.symvers >> $(PKG_BUILD_DIR)/Module.symvers.tmp; \
+		fi; \
 	done; \
 	sort -u $(PKG_BUILD_DIR)/Module.symvers.tmp > $(PKG_BUILD_DIR)/Module.symvers; \
 	mkdir -p $(PKG_SYMVERS_DIR); \
@@ -199,6 +202,8 @@ define KernelPackage/depends
   endef
 endef
 
+APK_KERNEL_VERSION = $(subst -rc,_rc,$(LINUX_VERSION))~$(LINUX_VERMAGIC)-r$(LINUX_RELEASE)
+
 define KernelPackage
   NAME:=$(1)
   $(eval $(call Package/Default))
@@ -212,8 +217,13 @@ define KernelPackage
     SECTION:=kernel
     CATEGORY:=Kernel modules
     DESCRIPTION:=$(DESCRIPTION)
+    ifneq ($(CONFIG_USE_APK),)
+      EXTRA_DEPENDS:=kernel (=$(APK_KERNEL_VERSION))
+      VERSION:=$(subst -rc,_rc,$(LINUX_VERSION))$(if $(PKG_VERSION),+$(PKG_VERSION))-r$(if $(PKG_RELEASE),$(PKG_RELEASE),$(LINUX_RELEASE))
+    else
     EXTRA_DEPENDS:=kernel (=$(LINUX_VERSION)-$(LINUX_RELEASE)-$(LINUX_VERMAGIC))
     VERSION:=$(LINUX_VERSION)$(if $(PKG_VERSION),+$(PKG_VERSION))-$(if $(PKG_RELEASE),$(PKG_RELEASE),$(LINUX_RELEASE))
+    endif
     PKGFLAGS:=$(PKGFLAGS)
     $(call KernelPackage/$(1))
     $(call KernelPackage/$(1)/$(BOARD))

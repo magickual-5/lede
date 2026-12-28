@@ -1,15 +1,17 @@
+Signed-off-by: coolsnowwolf <coolsnowwolf@gmail.com>
+
 --- a/drivers/mtd/nand/spi/core.c
 +++ b/drivers/mtd/nand/spi/core.c
-@@ -921,7 +921,7 @@ static int spinand_mtd_write(struct mtd_
+@@ -938,7 +938,7 @@
  static bool spinand_isbad(struct nand_device *nand, const struct nand_pos *pos)
  {
  	struct spinand_device *spinand = nand_to_spinand(nand);
 -	u8 marker[2] = { };
 +	u8 marker[1] = { };
  	struct nand_page_io_req req = {
+ 		.type = NAND_PAGE_READ,
  		.pos = *pos,
- 		.ooblen = sizeof(marker),
-@@ -932,7 +932,7 @@ static bool spinand_isbad(struct nand_de
+@@ -950,7 +950,7 @@
  
  	spinand_select_target(spinand, pos->target);
  	spinand_read_page(spinand, &req);
