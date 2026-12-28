@@ -3,7 +3,7 @@ name: Build uugamebooster (aarch64_cortex-a53)
 on:
   workflow_dispatch:
   # schedule:
-  #   - cron: '0 18 * * *'
+  #   - cron: '0 18 * * *'   # 需要定时就取消注释
 
 permissions:
   contents: read
@@ -42,6 +42,9 @@ jobs:
         run: |
           git clone --depth=1 https://github.com/coolsnowwolf/lede openwrt
           cd openwrt
+          # 将 armsr/armv8 的 CPU_TYPE 改为 cortex-a53，使工具链和包架构变为 aarch64_cortex-a53
+          sed -i 's/^CPU_TYPE:=.*/CPU_TYPE:=cortex-a53/' target/linux/armsr/armv8/target.mk
+          grep -n 'CPU_TYPE' target/linux/armsr/armv8/target.mk
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
@@ -54,8 +57,8 @@ jobs:
           CONFIG_TARGET_ARCH_PACKAGES="aarch64_cortex-a53"
           CONFIG_CPU_TYPE="cortex-a53"
 
-          # 不启用 APK，用 IPK 编，后面再转
-          CONFIG_USE_APK=n
+          # 启用 APK 包管理（输出 .apk）
+          CONFIG_USE_APK=y
 
           CONFIG_PACKAGE_uugamebooster=y
           CONFIG_PACKAGE_luci-app-uugamebooster=y
@@ -64,30 +67,24 @@ jobs:
           CONFIG_PACKAGE_firewall4=y
           EOF
           make defconfig
+          grep -E 'CONFIG_TARGET_ARCH_PACKAGES|CONFIG_CPU_TYPE|CONFIG_USE_APK' .config
 
       - name: Download
         run: |
           cd openwrt
           make download -j$(nproc)
 
+      - name: Build tools and toolchain
+        run: |
+          cd openwrt
+          make tools/install -j$(nproc) || make tools/install V=s -j1
+          make toolchain/install -j$(nproc) || make toolchain/install V=s -j1
+
       - name: Compile packages only
         run: |
           cd openwrt
           make package/uugamebooster/compile V=s -j$(nproc) || make package/uugamebooster/compile V=s -j1
           make package/luci-app-uugamebooster/compile V=s -j$(nproc) || make package/luci-app-uugamebooster/compile V=s -j1
-
-      - name: Convert IPK to APK
-        run: |
-          cd openwrt
-          # 安装 apk 工具
-          wget -O /tmp/apk https://github.com/sbwml/apk-tools/releases/latest/download/apk
-          chmod +x /tmp/apk
-          export PATH="/tmp:$PATH"
-          # 克隆 ipk2apk
-          git clone --depth=1 https://github.com/sbwml/ipk2apk.git /tmp/ipk2apk
-          chmod +x /tmp/ipk2apk/ipk2apk
-          # 转换所有 ipk
-          find bin/packages -name '*.ipk' -exec /tmp/ipk2apk/ipk2apk {} \;
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
